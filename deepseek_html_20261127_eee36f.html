@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Новосибирск RP — Онлайн</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#111; overflow:hidden; font-family:'Segoe UI', Arial, sans-serif; user-select:none; }
+
+  #game { position:relative; width:100vw; height:100vh; overflow:hidden; cursor:crosshair; }
+
+  #world {
+    position:absolute; width:3000px; height:3000px;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 280px, #3a3a3a 280px 320px),
+      repeating-linear-gradient(0deg, transparent 0 280px, #3a3a3a 280px 320px),
+      radial-gradient(circle at 20% 30%, #2e7d32 0 60px, transparent 61px),
+      radial-gradient(circle at 70% 60%, #2e7d32 0 80px, transparent 81px),
+      radial-gradient(circle at 40% 80%, #2e7d32 0 50px, transparent 51px),
+      #5d4e37;
+    background-size: 320px 320px, 320px 320px, auto, auto, auto, auto;
+    transition: transform 0.15s linear;
+  }
+
+  .building {
+    position:absolute; background:#4a4a4a; border:3px solid #222;
+    box-shadow: inset 0 0 0 4px #5a5a5a, 4px 4px 10px rgba(0,0,0,0.5);
+  }
+  .building::after {
+    content:''; position:absolute; top:15%; left:15%; width:70%; height:70%;
+    background: repeating-linear-gradient(0deg, #ffeb3b 0 8px, #333 8px 16px); opacity:0.6;
+  }
+  .building.work { border-color:#00e676; box-shadow: inset 0 0 0 4px #00e676, 0 0 20px #00e676; }
+  .building.work::before {
+    content:'💼'; position:absolute; top:-30px; left:50%; transform:translateX(-50%);
+    font-size:24px; filter:drop-shadow(0 0 6px #00e676);
+  }
+
+  #river {
+    position:absolute; left:0; top:1200px; width:3000px; height:220px;
+    background: linear-gradient(90deg, #1e3c72, #2a5298, #1e3c72);
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.6);
+  }
+
+  #player, .player-remote {
+    position:absolute; width:44px; height:44px;
+    border:3px solid #000; border-radius:50%; z-index:100;
+    box-shadow: 0 0 15px rgba(255,152,0,0.8);
+    display:flex; align-items:center; justify-content:center;
+  }
+  #player { background: radial-gradient(circle at 30% 30%, #ffcc80, #e65100); }
+  .player-remote {
+    background: radial-gradient(circle at 30% 30%, #90caf9, #1565c0);
+    box-shadow: 0 0 15px rgba(33,150,243,0.8);
+  }
+  .player-emoji { font-size:22px; }
+  .player-nick {
+    position:absolute; top:-22px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:11px; font-weight:bold; white-space:nowrap;
+    background:rgba(0,0,0,0.7); padding:2px 8px; border-radius:8px;
+    pointer-events:none;
+  }
+  .hp-bar {
+    position:absolute; top:-8px; left:50%; transform:translateX(-50%);
+    width:44px; height:5px; background:#400; border-radius:3px; overflow:hidden;
+  }
+  .hp-bar > div { height:100%; background:#4caf50; transition:width 0.2s; }
+
+  .npc {
+    position:absolute; width:40px; height:40px;
+    background: radial-gradient(circle at 30% 30%, #90caf9, #1565c0);
+    border:3px solid #000; border-radius:50%; z-index:99;
+    display:flex; align-items:center; justify-content:center; font-size:18px;
+    cursor:pointer; transition: transform 0.2s;
+  }
+  .npc:hover { transform: scale(1.15); }
+  .npc-name {
+    position:absolute; top:-20px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:10px; background:rgba(0,0,0,0.6);
+    padding:1px 6px; border-radius:6px; white-space:nowrap;
+  }
+  .npc.dead { opacity:0.35; filter:grayscale(1); cursor:default; }
+
+  .bullet {
+    position:absolute; width:10px; height:10px; border-radius:50%;
+    background:#ffeb3b; box-shadow:0 0 10px #ffeb3b; z-index:101;
+    transform:translate(-50%,-50%);
+  }
+
+  .click-marker {
+    position:absolute; width:20px; height:20px; border:2px solid #ffeb3b;
+    border-radius:50%; transform:translate(-50%,-50%);
+    animation: markerPulse 0.6s ease-out forwards; pointer-events:none; z-index:99;
+  }
+  @keyframes markerPulse {
+    0% { opacity:1; transform:translate(-50%,-50%) scale(0.5); }
+    100% { opacity:0; transform:translate(-50%,-50%) scale(2.5); }
+  }
+
+  #hud {
+    position:fixed; top:15px; left:15px; background:rgba(0,0,0,0.8);
+    color:#fff; padding:12px 18px; border-radius:12px; font-size:13px;
+    z-index:1000; border:2px solid #ff9800; line-height:1.7; min-width:230px;
+  }
+  #hud b { color:#ff9800; }
+  #money { color:#4caf50; font-weight:bold; }
+  #online-count { color:#64b5f6; font-weight:bold; }
+
+  #title {
+    position:fixed; top:15px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.8); color:#ff9800; padding:10px 24px;
+    border-radius:10px; font-size:18px; font-weight:bold; z-index:1000;
+    border:2px solid #ff9800; text-shadow:0 0 10px rgba(255,152,0,0.7);
+  }
+  #conn-status {
+    position:fixed; top:80px; left:50%; transform:translateX(-50%);
+    padding:6px 16px; border-radius:8px; font-size:12px; z-index:1000;
+    background:rgba(0,0,0,0.8); color:#4caf50; border:1px solid #4caf50;
+  }
+  #conn-status.offline { color:#f44336; border-color:#f44336; }
+
+  #action-bar {
+    position:fixed; bottom:15px; left:50%; transform:translateX(-50%);
+    display:flex; gap:8px; z-index:1000;
+  }
+  .abtn {
+    width:56px; height:56px; border-radius:14px;
+    background:rgba(0,0,0,0.85); border:2px solid #ff9800;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; transition:0.15s; color:#fff; font-size:22px;
+  }
+  .abtn:hover { background:#ff9800; color:#000; transform:translateY(-3px); }
+  .abtn .lbl { font-size:8px; margin-top:2px; font-weight:bold; }
+
+  #minimap {
+    position:fixed; top:15px; right:15px; width:180px; height:180px;
+    background:#000; border:2px solid #ff9800; border-radius:10px;
+    z-index:1000; overflow:hidden;
+  }
+  #minimap-world { position:relative; width:100%; height:100%; }
+  .mini-building { position:absolute; background:#666; }
+  .mini-river { position:absolute; background:#2a5298; }
+  #mini-player {
+    position:absolute; width:7px; height:7px; background:#ff9800;
+    border-radius:50%; box-shadow:0 0 5px #ff9800; transform:translate(-50%,-50%);
+    z-index:2;
+  }
+  .mini-remote {
+    position:absolute; width:5px; height:5px; background:#64b5f6;
+    border-radius:50%; transform:translate(-50%,-50%);
+  }
+
+  .modal {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    background:#1a1a1a; border:3px solid #ff9800; border-radius:16px;
+    z-index:2000; color:#fff; display:none; overflow:hidden;
+    box-shadow:0 0 40px rgba(255,152,0,0.4);
+  }
+  .modal.open { display:block; }
+  .modal-header {
+    background:#ff9800; color:#000; padding:10px 16px; font-weight:bold;
+    display:flex; justify-content:space-between; align-items:center; font-size:16px;
+  }
+  .modal-close { cursor:pointer; font-size:20px; padding:0 6px; }
+  .modal-body { padding:16px; max-height:70vh; overflow-y:auto; }
+
+  #phone { width:340px; height:640px; border-radius:30px; border-color:#333; }
+  #phone .modal-header { background:#111; color:#fff; border-bottom:1px solid #333; }
+  #phone-body { padding:0; height:560px; overflow:hidden; position:relative; background:#000; }
+  .phone-home {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:14px; padding:20px;
+    height:100%; align-content:start;
+  }
+  .phone-app {
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    cursor:pointer; transition:0.15s;
+  }
+  .phone-app:hover { transform:scale(1.1); }
+  .phone-app .icon {
+    width:54px; height:54px; border-radius:14px; display:flex;
+    align-items:center; justify-content:center; font-size:26px;
+    box-shadow:0 3px 8px rgba(0,0,0,0.5);
+  }
+  .phone-app .appname { font-size:10px; color:#fff; text-align:center; }
+  .app-vk { background:#0077ff; }
+  .app-wa { background:#25d366; }
+  .app-yt { background:#ff0000; }
+  .app-max { background:#8e44ad; }
+  .app-tel { background:#4caf50; }
+  .app-cam { background:#607d8b; }
+
+  .phone-screen { padding:12px; height:100%; overflow-y:auto; color:#fff; background:#111; }
+  .phone-topbar {
+    display:flex; align-items:center; gap:10px; padding:10px; background:#000;
+    border-bottom:1px solid #333; margin:-12px -12px 12px -12px;
+  }
+  .phone-back { cursor:pointer; font-size:20px; padding:0 6px; color:#ff9800; }
+  .phone-title { font-weight:bold; font-size:14px; }
+
+  .post-card {
+    background:#222; border-radius:10px; padding:10px; margin-bottom:12px;
+    border:1px solid #333;
+  }
+  .post-author { color:#ff9800; font-weight:bold; font-size:12px; margin-bottom:6px; }
+  .post-img { width:100%; border-radius:6px; margin:6px 0; max-height:200px; object-fit:cover; }
+  .post-text { font-size:12px; line-height:1.4; }
+  .post-actions { display:flex; gap:14px; margin-top:8px; font-size:12px; color:#aaa; }
+  .post-actions span { cursor:pointer; }
+  .post-actions span:hover { color:#ff9800; }
+
+  .phone-input-row { display:flex; gap:6px; margin-top:10px; }
+  .phone-input-row input {
+    flex:1; padding:8px; border-radius:8px; border:1px solid #444;
+    background:#222; color:#fff; font-size:12px;
+  }
+  .phone-btn {
+    padding:8px 14px; background:#ff9800; color:#000; border:none;
+    border-radius:8px; font-weight:bold; cursor:pointer; font-size:12px;
+  }
+  .phone-btn:hover { background:#ffb300; }
+  .upload-label {
+    display:inline-block; padding:8px 14px; background:#444; color:#fff;
+    border-radius:8px; cursor:pointer; font-size:12px; margin:6px 0;
+  }
+  #vk-file { display:none; }
+
+  #inventory { width:520px; }
+  .inv-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+  .inv-slot {
+    aspect-ratio:1; background:#222; border:2px solid #444; border-radius:8px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; transition:0.15s; position:relative; font-size:11px; padding:2px;
+  }
+  .inv-slot:hover { border-color:#ff9800; background:#2a2a2a; }
+  .inv-slot .item-icon { font-size:24px; }
+  .inv-slot .item-name { font-size:9px; text-align:center; color:#ddd; margin-top:2px; }
+  .inv-slot .item-count {
+    position:absolute; bottom:2px; right:4px; font-size:10px;
+    background:#ff9800; color:#000; border-radius:6px; padding:0 4px; font-weight:bold;
+  }
+  .inv-slot.equipped { border-color:#4caf50; box-shadow:0 0 10px #4caf50; }
+  .inv-empty { opacity:0.3; cursor:default; }
+  .inv-empty:hover { border-color:#444; background:#222; }
+  .inv-tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .inv-tab {
+    padding:6px 14px; background:#222; border:1px solid #444; border-radius:8px;
+    cursor:pointer; font-size:12px;
+  }
+  .inv-tab.active { background:#ff9800; color:#000; border-color:#ff9800; font-weight:bold; }
+
+  #jobs { width:480px; }
+  .job-card {
+    background:#222; border:2px solid #444; border-radius:10px;
+    padding:12px; margin-bottom:10px; cursor:pointer; transition:0.15s;
+  }
+  .job-card:hover { border-color:#00e676; background:#252525; }
+  .job-card.active { border-color:#00e676; box-shadow:0 0 15px rgba(0,230,118,0.4); }
+  .job-title { font-weight:bold; color:#00e676; font-size:14px; margin-bottom:4px; }
+  .job-desc { font-size:12px; color:#bbb; }
+  .job-pay { color:#4caf50; font-weight:bold; margin-top:6px; font-size:13px; }
+
+  #shop { width:460px; }
+  .shop-item {
+    display:flex; align-items:center; gap:12px; background:#222;
+    border:1px solid #444; border-radius:10px; padding:10px; margin-bottom:8px;
+  }
+  .shop-item .si-icon { font-size:28px; }
+  .shop-item .si-info { flex:1; }
+  .shop-item .si-name { font-weight:bold; font-size:13px; }
+  .shop-item .si-price { color:#4caf50; font-size:12px; }
+  .shop-item button {
+    padding:6px 14px; background:#ff9800; color:#000; border:none;
+    border-radius:8px; font-weight:bold; cursor:pointer; font-size:12px;
+  }
+  .shop-item button:hover { background:#ffb300; }
+
+  #customize { width:460px; }
+  .emoji-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:10px 0; }
+  .emoji-opt {
+    aspect-ratio:1; background:#222; border:2px solid #444; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; font-size:26px;
+    cursor:pointer; transition:0.15s;
+  }
+  .emoji-opt:hover { border-color:#ff9800; transform:scale(1.05); }
+  .emoji-opt.selected { border-color:#4caf50; box-shadow:0 0 12px #4caf50; }
+  .color-grid { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  .color-opt {
+    width:36px; height:36px; border-radius:50%; cursor:pointer;
+    border:3px solid transparent; transition:0.15s;
+  }
+  .color-opt:hover { transform:scale(1.1); }
+  .color-opt.selected { border-color:#fff; box-shadow:0 0 10px #fff; }
+  .section-title { color:#ff9800; font-weight:bold; margin:14px 0 6px; font-size:13px; }
+
+  #nick-modal { width:380px; }
+  #nick-input {
+    width:100%; padding:12px; font-size:16px; border-radius:10px;
+    border:2px solid #444; background:#222; color:#fff; margin:10px 0;
+  }
+  #nick-input:focus { outline:none; border-color:#ff9800; }
+
+  #npc-dialog { width:400px; }
+  #npc-dialog .modal-header { background:#1565c0; color:#fff; }
+  .dlg-text { font-size:14px; line-height:1.5; margin-bottom:14px; }
+  .dlg-btn {
+    display:block; width:100%; padding:10px; margin-bottom:8px;
+    background:#222; border:1px solid #444; border-radius:8px; color:#fff;
+    cursor:pointer; text-align:left; font-size:13px;
+  }
+  .dlg-btn:hover { border-color:#64b5f6; background:#252a35; }
+
+  #combat-hud {
+    position:fixed; bottom:90px; left:50%; transform:translateX(-50%);
+    color:#fff; z-index:1000; text-align:center; font-size:12px;
+    background:rgba(0,0,0,0.7); padding:6px 16px; border-radius:10px;
+    border:1px solid #ff5252; display:none;
+  }
+  #combat-hud.active { display:block; }
+  #combat-hud b { color:#ff5252; }
+
+  #chat-panel {
+    position:fixed; bottom:90px; left:15px; width:320px;
+    background:rgba(0,0,0,0.75); border:2px solid #ff9800; border-radius:12px;
+    z-index:1000; display:flex; flex-direction:column; overflow:hidden;
+  }
+  #chat-messages {
+    height:140px; overflow-y:auto; padding:8px; font-size:12px; color:#fff;
+    line-height:1.4;
+  }
+  .chat-msg .chat-nick { color:#ff9800; font-weight:bold; }
+  .chat-msg.system .chat-nick { color:#4caf50; }
+  #chat-input-row { display:flex; border-top:1px solid #444; }
+  #chat-input {
+    flex:1; padding:8px; background:#111; color:#fff; border:none; font-size:12px;
+    outline:none;
+  }
+  #chat-input::placeholder { color:#666; }
+
+  #notif {
+    position:fixed; top:120px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.9); color:#fff; padding:12px 24px;
+    border-radius:10px; border:2px solid #4caf50; z-index:3000;
+    font-size:13px; opacity:0; transition:0.3s; pointer-events:none;
+    max-width:80vw; text-align:center;
+  }
+  #notif.show { opacity:1; }
+  #notif.error { border-color:#f44336; }
+
+  #controls {
+    position:fixed; bottom:85px; left:350px; background:rgba(0,0,0,0.75);
+    color:#ccc; padding:8px 14px; border-radius:10px; font-size:11px;
+    z-index:1000; border:1px solid #555; line-height:1.5;
+  }
+
+  ::-webkit-scrollbar { width:8px; }
+  ::-webkit-scrollbar-track { background:#111; }
+  ::-webkit-scrollbar-thumb { background:#ff9800; border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <div id="world">
+    <div id="river"></div>
+
+    <div class="building" style="left:200px; top:200px; width:180px; height:150px;"></div>
+    <div class="building" style="left:600px; top:150px; width:220px; height:180px;"></div>
+    <div class="building" style="left:1000px; top:300px; width:160px; height:200px;"></div>
+    <div class="building" style="left:1400px; top:180px; width:250px; height:160px;"></div>
+    <div class="building" style="left:1900px; top:250px; width:200px; height:220px;"></div>
+    <div class="building" style="left:2400px; top:200px; width:180px; height:180px;"></div>
+    <div class="building" style="left:300px; top:700px; width:200px; height:160px;"></div>
+    <div class="building" style="left:750px; top:650px; width:170px; height:200px;"></div>
+    <div class="building" style="left:1200px; top:800px; width:230px; height:150px;"></div>
+    <div class="building" style="left:1700px; top:750px; width:180px; height:190px;"></div>
+    <div class="building" style="left:2200px; top:700px; width:210px; height:170px;"></div>
+    <div class="building" style="left:200px; top:1600px; width:220px; height:180px;"></div>
+    <div class="building" style="left:700px; top:1550px; width:180px; height:210px;"></div>
+    <div class="building" style="left:1150px; top:1700px; width:250px; height:160px;"></div>
+    <div class="building" style="left:1650px; top:1600px; width:190px; height:200px;"></div>
+    <div class="building" style="left:2150px; top:1650px; width:220px; height:180px;"></div>
+    <div class="building" style="left:400px; top:2300px; width:180px; height:160px;"></div>
+    <div class="building" style="left:900px; top:2400px; width:210px; height:170px;"></div>
+    <div class="building" style="left:1500px; top:2300px; width:200px; height:200px;"></div>
+    <div class="building" style="left:2100px; top:2400px; width:230px; height:160px;"></div>
+
+    <div class="building work" data-job="courier" style="left:1250px; top:450px; width:120px; height:120px;"></div>
+    <div class="building work" data-job="shop"    style="left:2450px; top:1050px; width:120px; height:120px;"></div>
+    <div class="building work" data-job="taxi"    style="left:350px; top:1950px; width:120px; height:120px;"></div>
+
+    <div id="player" style="left:400px; top:400px;">
+      <span class="player-emoji">😀</span>
+      <div class="player-nick" id="player-nick">Игрок</div>
+      <div class="hp-bar" id="player-hp-bar"><div style="width:100%"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="hud">
+  <b>👤 Ник:</b> <span id="hud-nick">Игрок</span><br>
+  <b>📱 Телефон:</b> <span id="hud-phone">—</span><br>
+  <b>💰 Баланс:</b> <span id="money">1000 ₽</span><br>
+  <b>💼 Работа:</b> <span id="hud-job">Безработный</span><br>
+  <b>❤️ HP:</b> <span id="hp">100</span> / 100<br>
+  <b>👥 Онлайн:</b> <span id="online-count">1</span><br>
+  <b>📍 Позиция:</b> <span id="pos">400, 400</span>
+</div>
+
+<div id="title">НОВОСИБИРСК RP</div>
+<div id="conn-status">🔌 Подключение...</div>
+
+<div id="minimap">
+  <div id="minimap-world">
+    <div class="mini-river" style="left:0; top:40%; width:100%; height:7%;"></div>
+    <div class="mini-building" style="left:7%; top:7%; width:6%; height:5%;"></div>
+    <div class="mini-building" style="left:20%; top:5%; width:7%; height:6%;"></div>
+    <div class="mini-building" style="left:33%; top:10%; width:5%; height:7%;"></div>
+    <div class="mini-building" style="left:47%; top:6%; width:8%; height:5%;"></div>
+    <div class="mini-building" style="left:63%; top:8%; width:7%; height:7%;"></div>
+    <div class="mini-building" style="left:80%; top:7%; width:6%; height:6%;"></div>
+    <div class="mini-building" style="left:10%; top:23%; width:7%; height:5%;"></div>
+    <div class="mini-building" style="left:25%; top:22%; width:6%; height:7%;"></div>
+    <div class="mini-building" style="left:40%; top:27%; width:8%; height:5%;"></div>
+    <div class="mini-building" style="left:57%; top:25%; width:6%; height:6%;"></div>
+    <div class="mini-building" style="left:73%; top:23%; width:7%; height:6%;"></div>
+    <div class="mini-building" style="left:7%; top:53%; width:7%; height:6%;"></div>
+    <div class="mini-building" style="left:23%; top:52%; width:6%; height:7%;"></div>
+    <div class="mini-building" style="left:38%; top:57%; width:8%; height:5%;"></div>
+    <div class="mini-building" style="left:55%; top:53%; width:6%; height:7%;"></div>
+    <div class="mini-building" style="left:72%; top:55%; width:7%; height:6%;"></div>
+    <div class="mini-building" style="left:13%; top:77%; width:6%; height:5%;"></div>
+    <div class="mini-building" style="left:30%; top:80%; width:7%; height:6%;"></div>
+    <div class="mini-building" style="left:50%; top:77%; width:7%; height:7%;"></div>
+    <div class="mini-building" style="left:70%; top:80%; width:8%; height:5%;"></div>
+    <div id="mini-player" style="left:13%; top:13%;"></div>
+  </div>
+</div>
+
+<div id="action-bar">
+  <div class="abtn" id="btn-phone"><span>📱</span><span class="lbl">ТЕЛЕФОН</span></div>
+  <div class="abtn" id="btn-inventory"><span>🎒</span><span class="lbl">ИНВЕНТАРЬ</span></div>
+  <div class="abtn" id="btn-jobs"><span>💼</span><span class="lbl">РАБОТА</span></div>
+  <div class="abtn" id="btn-shop"><span>🛒</span><span class="lbl">МАГАЗИН</span></div>
+  <div class="abtn" id="btn-custom"><span>👕</span><span class="lbl">ВНЕШНОСТЬ</span></div>
+  <div class="abtn" id="btn-nick"><span>✏️</span><span class="lbl">НИК</span></div>
+</div>
+
+<div id="chat-panel">
+  <div id="chat-messages"></div>
+  <div id="chat-input-row">
+    <input id="chat-input" type="text" maxlength="200" placeholder="Написать в чат... (Enter)">
+  </div>
+</div>
+
+<div id="controls">
+  🖱️ Клик — идти &nbsp;|&nbsp; ⚔️ Оружие в инвентаре → клик по игроку/NPC
+</div>
+
+<div id="notif"></div>
+<div id="combat-hud">⚔️ Оружие: <b id="combat-weapon">—</b> &nbsp;|&nbsp; Кликните по врагу</div>
+
+<!-- Модальные окна -->
+<div class="modal" id="phone">
+  <div class="modal-header">
+    <span>📱 Телефон</span>
+    <span class="modal-close" onclick="closeModal('phone')">✕</span>
+  </div>
+  <div class="modal-body" id="phone-body" style="padding:0;">
+    <div class="phone-home" id="phone-home">
+      <div class="phone-app" data-app="vk"><div class="icon app-vk">VK</div><div class="appname">ВКонтакте</div></div>
+      <div class="phone-app" data-app="wa"><div class="icon app-wa">💬</div><div class="appname">WhatsApp</div></div>
+      <div class="phone-app" data-app="yt"><div class="icon app-yt">▶</div><div class="appname">YouTube</div></div>
+      <div class="phone-app" data-app="max"><div class="icon app-max">М</div><div class="appname">MAX</div></div>
+      <div class="phone-app" data-app="tel"><div class="icon app-tel">📞</div><div class="appname">Звонки</div></div>
+      <div class="phone-app" data-app="info"><div class="icon app-cam">ℹ️</div><div class="appname">Мой номер</div></div>
+    </div>
+    <div id="phone-app-view" style="display:none; height:100%;">
+      <div class="phone-topbar">
+        <span class="phone-back" id="phone-back">←</span>
+        <span class="phone-title" id="phone-app-title">Приложение</span>
+      </div>
+      <div class="phone-screen" id="phone-app-content"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="inventory">
+  <div class="modal-header">
+    <span>🎒 Инвентарь</span>
+    <span class="modal-close" onclick="closeModal('inventory')">✕</span>
+  </div>
+  <div class="modal-body">
+    <div class="inv-tabs">
+      <div class="inv-tab active" data-tab="all">Всё</div>
+      <div class="inv-tab" data-tab="weapon">Оружие</div>
+      <div class="inv-tab" data-tab="food">Еда</div>
+      <div class="inv-tab" data-tab="misc">Прочее</div>
+    </div>
+    <div class="inv-grid" id="inv-grid"></div>
+    <div style="margin-top:14px; font-size:11px; color:#888;">
+      Нажмите на предмет чтобы использовать/экипировать.
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="jobs">
+  <div class="modal-header">
+    <span>💼 Работы</span>
+    <span class="modal-close" onclick="closeModal('jobs')">✕</span>
+  </div>
+  <div class="modal-body" id="jobs-list"></div>
+</div>
+
+<div class="modal" id="shop">
+  <div class="modal-header">
+    <span>🛒 Магазин</span>
+    <span class="modal-close" onclick="closeModal('shop')">✕</span>
+  </div>
+  <div class="modal-body" id="shop-list"></div>
+</div>
+
+<div class="modal" id="customize">
+  <div class="modal-header">
+    <span>👕 Внешность</span>
+    <span class="modal-close" onclick="closeModal('customize')">✕</span>
+  </div>
+  <div class="modal-body">
+    <div class="section-title">Лицо персонажа</div>
+    <div class="emoji-grid" id="emoji-grid"></div>
+    <div class="section-title">Цвет одежды</div>
+    <div class="color-grid" id="color-grid"></div>
+  </div>
+</div>
+
+<div class="modal" id="nick-modal">
+  <div class="modal-header">
+    <span>✏️ Игровой ник</span>
+    <span class="modal-close" onclick="closeModal('nick-modal')">✕</span>
+  </div>
+  <div class="modal-body">
+    <div style="font-size:13px; color:#bbb; margin-bottom:8px;">Придумайте свой игровой ник (2–16 символов):</div>
+    <input id="nick-input" type="text" maxlength="16" placeholder="Ваш ник...">
+    <button class="phone-btn" id="nick-save" style="width:100%; padding:12px;">Сохранить</button>
+  </div>
+</div>
+
+<div class="modal" id="npc-dialog">
+  <div class="modal-header">
+    <span id="npc-dialog-name">NPC</span>
+    <span class="modal-close" onclick="closeModal('npc-dialog')">✕</span>
+  </div>
+  <div class="modal-body">
+    <div class="dlg-text" id="npc-dialog-text"></div>
+    <div id="npc-dialog-actions"></div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   НОВОСИБИРСК RP — МУЛЬТИПЛЕЕР
+   ================================================================ */
+
+const $ = id => document.getElementById(id);
+const rand = (a,b) => Math.floor(Math.random()*(b-a+1))+a;
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+function notify(msg, isError=false) {
+  const n = $('notif');
+  n.textContent = msg;
+  n.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(n._t);
+  n._t = setTimeout(()=> n.className = '', 2400);
+}
+
+function openModal(id)  { $(id).classList.add('open'); }
+function closeModal(id) { $(id).classList.remove('open'); }
+
+/* ================================================================
+   СОСТОЯНИЕ
+   ================================================================ */
+const state = {
+  nick: 'Игрок',
+  phone: '',
+  money: 1000,
+  hp: 100,
+  maxHp: 100,
+  job: null,
+  playerX: 400,
+  playerY: 400,
+  emoji: '😀',
+  color: '#e65100',
+  inventory: [],
+  equippedWeapon: null,
+  vkPosts: [],
+  npcs: [],
+};
+
+/* ================================================================
+   КАТАЛОГ ПРЕДМЕТОВ
+   ================================================================ */
+const ITEMS = {
+  pistol: { id:'pistol', name:'Пистолет', icon:'🔫', type:'weapon', damage:25, price:500 },
+  knife:  { id:'knife',  name:'Нож',      icon:'🔪', type:'weapon', damage:15, price:200 },
+  bat:    { id:'bat',    name:'Бита',     icon:'🏏', type:'weapon', damage:20, price:300 },
+  ak:     { id:'ak',     name:'АК-47',    icon:'🔫', type:'weapon', damage:45, price:2000 },
+  bread:  { id:'bread',  name:'Хлеб',     icon:'🍞', type:'food',   heal:20,   price:50 },
+  water:  { id:'water',  name:'Вода',     icon:'💧', type:'food',   heal:10,   price:30 },
+  medkit: { id:'medkit', name:'Аптечка',  icon:'💊', type:'food',   heal:50,   price:150 },
+  phone_item: { id:'phone_item', name:'Телефон', icon:'📱', type:'misc', price:0 },
+};
+
+/* ================================================================
+   WEBSOCKET
+   ================================================================ */
+const WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+let socket = null;
+let myId = null;
+const remotePlayers = {}; // id -> { el, hp, x, y, nick, emoji }
+
+function connectWS() {
+  socket = new WebSocket(WS_URL);
+
+  socket.onopen = () => {
+    $('conn-status').textContent = '🔌 Онлайн';
+    $('conn-status').classList.remove('offline');
+    addSystemChat('Подключено к серверу');
+    sendProfile();
+  };
+
+  socket.onclose = () => {
+    $('conn-status').textContent = '🔌 Нет связи (переподключение...)';
+    $('conn-status').classList.add('offline');
+    addSystemChat('Соединение потеряно. Переподключение...');
+    setTimeout(connectWS, 2000);
+  };
+
+  socket.onerror = () => {
+    $('conn-status').textContent = '🔌 Ошибка подключения';
+    $('conn-status').classList.add('offline');
+  };
+
+  socket.onmessage = (event) => {
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    handleMessage(data);
+  };
+}
+
+function send(obj) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(obj));
+  }
+}
+
+function sendProfile() {
+  send({ type: 'updateProfile', nick: state.nick, emoji: state.emoji, color: state.color });
+}
+
+function handleMessage(data) {
+  if (data.type === 'init') {
+    myId = data.id;
+    let count = 0;
+    for (const [id, p] of Object.entries(data.players)) {
+      if (id !== myId) { addRemotePlayer(id, p); count++; }
+    }
+    updateOnlineCount();
+    if (count > 0) notify(`На сервере ещё ${count} игрок(ов)`);
+  }
+  else if (data.type === 'playerJoined') {
+    addRemotePlayer(data.id, data.player);
+    updateOnlineCount();
+    addSystemChat(`${data.player.nick} вошёл в игру`);
+  }
+  else if (data.type === 'playerMoved') {
+    const rp = remotePlayers[data.id];
+    if (rp) {
+      rp.x = data.x; rp.y = data.y;
+      rp.el.style.left = data.x + 'px';
+      rp.el.style.top  = data.y + 'px';
+      updateMiniRemote(data.id, data.x, data.y);
+    }
+  }
+  else if (data.type === 'profileUpdated') {
+    const rp = remotePlayers[data.id];
+    if (rp) {
+      rp.nick = data.nick; rp.emoji = data.emoji;
+      rp.el.querySelector('.player-nick').textContent = data.nick;
+      rp.el.querySelector('.player-emoji').textContent = data.emoji;
+      if (data.color) {
+        rp.el.style.background = `radial-gradient(circle at 30% 30%, ${lighten(data.color,40)}, ${data.color})`;
+      }
+    }
+  }
+  else if (data.type === 'playerLeft') {
+    if (remotePlayers[data.id]) {
+      addSystemChat(`${remotePlayers[data.id].nick} покинул игру`);
+      remotePlayers[data.id].el.remove();
+      const mini = document.getElementById('mini-' + data.id);
+      if (mini) mini.remove();
+      delete remotePlayers[data.id];
+      updateOnlineCount();
+    }
+  }
+  else if (data.type === 'shotFired') {
+    const rp = remotePlayers[data.shooterId];
+    if (rp) {
+      const victim = remotePlayers[data.targetId];
+      const tx = victim ? victim.x : data.x + 100;
+      const ty = victim ? victim.y : data.y;
+      createBullet(rp.x, rp.y, tx, ty);
+    }
+  }
+  else if (data.type === 'playerKilled') {
+    if (data.victimId === myId) {
+      state.hp = 0;
+      updateHP();
+      notify('Вы убиты! Возрождение через 3 сек...', true);
+    } else if (data.killerId === myId) {
+      notify('Вы убили игрока! +150 ₽');
+      state.money += 150;
+      updateMoney();
+    } else if (remotePlayers[data.victimId]) {
+      notify(`${remotePlayers[data.victimId].nick} убит игроком ${remotePlayers[data.killerId]?.nick || '?'}`);
+    }
+  }
+  else if (data.type === 'playerRespawned') {
+    if (data.id === myId) {
+      state.hp = 100;
+      state.playerX = data.x; state.playerY = data.y;
+      targetX = data.x; targetY = data.y;
+      $('player').style.left = data.x + 'px';
+      $('player').style.top  = data.y + 'px';
+      updateHP();
+      notify('Возрождение!');
+    } else if (remotePlayers[data.id]) {
+      remotePlayers[data.id].x = data.x;
+      remotePlayers[data.id].y = data.y;
+      remotePlayers[data.id].el.style.left = data.x + 'px';
+      remotePlayers[data.id].el.style.top  = data.y + 'px';
+    }
+  }
+  else if (data.type === 'chatMessage') {
+    addChatMessage(data.nick, data.text);
+  }
+}
+
+/* ================================================================
+   УДАЛЁННЫЕ ИГРОКИ
+   ================================================================ */
+function addRemotePlayer(id, p) {
+  if (remotePlayers[id]) return;
+  const el = document.createElement('div');
+  el.className = 'player-remote';
+  el.style.left = p.x + 'px';
+  el.style.top  = p.y + 'px';
+  if (p.color) el.style.background = `radial-gradient(circle at 30% 30%, ${lighten(p.color,40)}, ${p.color})`;
+  el.innerHTML = `
+    <span class="player-emoji">${p.emoji || '🧑'}</span>
+    <div class="player-nick">${p.nick || 'Игрок'}</div>
+    <div class="hp-bar"><div style="width:100%"></div></div>
+  `;
+  $('world').appendChild(el);
+
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.equippedWeapon) {
+      const w = ITEMS[state.equippedWeapon];
+      createBullet(state.playerX, state.playerY, p.x, p.y);
+      send({ type: 'shoot', targetId: id, damage: w.damage });
+    } else {
+      notify(`${p.nick}: Привет!`);
+    }
+  });
+
+  remotePlayers[id] = { el, x: p.x, y: p.y, nick: p.nick, emoji: p.emoji, hp: p.hp || 100 };
+
+  // Мини-карта
+  const mini = document.createElement('div');
+  mini.className = 'mini-remote';
+  mini.id = 'mini-' + id;
+  mini.style.left = (p.x / 3000) * 180 + 'px';
+  mini.style.top  = (p.y / 3000) * 180 + 'px';
+  $('minimap-world').appendChild(mini);
+
+  updateOnlineCount();
+}
+
+function updateMiniRemote(id, x, y) {
+  const mini = document.getElementById('mini-' + id);
+  if (mini) {
+    mini.style.left = (x / 3000) * 180 + 'px';
+    mini.style.top  = (y / 3000) * 180 + 'px';
+  }
+}
+
+function updateOnlineCount() {
+  $('online-count').textContent = Object.keys(remotePlayers).length + 1;
+}
+
+/* ================================================================
+   ИНИЦИАЛИЗАЦИЯ ИГРОКА
+   ================================================================ */
+function initPlayer() {
+  const p1 = rand(900, 999);
+  const p2 = rand(100, 999);
+  const p3 = rand(10, 99);
+  const p4 = rand(10, 99);
+  state.phone = `+7 9${p1} ${p2}-${p3}-${p4}`;
+  $('hud-phone').textContent = state.phone;
+
+  addItem('phone_item', 1);
+  addItem('pistol', 1);
+  addItem('bread', 3);
+
+  $('player-nick').textContent = state.nick;
+  $('hud-nick').textContent = state.nick;
+
+  // Случайный ник при первом входе
+  state.nick = 'Игрок_' + rand(1000, 9999);
+  $('player-nick').textContent = state.nick;
+  $('hud-nick').textContent = state.nick;
+
+  applyPlayerLook();
+  updateMoney();
+  updateHP();
+}
+
+/* ================================================================
+   ИНВЕНТАРЬ
+   ================================================================ */
+function addItem(itemId, count=1) {
+  const proto = ITEMS[itemId];
+  if (!proto) return;
+  const existing = state.inventory.find(i => i.id === itemId);
+  if (existing) existing.count += count;
+  else state.inventory.push({ ...proto, count });
+  renderInventory();
+}
+
+function removeItem(itemId, count=1) {
+  const idx = state.inventory.findIndex(i => i.id === itemId);
+  if (idx === -1) return false;
+  const item = state.inventory[idx];
+  item.count -= count;
+  if (item.count <= 0) {
+    state.inventory.splice(idx, 1);
+    if (state.equippedWeapon === itemId) {
+      state.equippedWeapon = null;
+      updateCombatHud();
+    }
+  }
+  renderInventory();
+  return true;
+}
+
+function useItem(itemId) {
+  const item = state.inventory.find(i => i.id === itemId);
+  if (!item) return;
+
+  if (item.type === 'food') {
+    if (state.hp >= state.maxHp) { notify('HP уже полное', true); return; }
+    state.hp = Math.min(state.maxHp, state.hp + item.heal);
+    updateHP();
+    removeItem(itemId, 1);
+    notify(`Использовано: ${item.name} (+${item.heal} HP)`);
+  } else if (item.type === 'weapon') {
+    if (state.equippedWeapon === itemId) {
+      state.equippedWeapon = null;
+      notify('Оружие убрано');
+    } else {
+      state.equippedWeapon = itemId;
+      notify(`Экипировано: ${item.name} (урон ${item.damage})`);
+    }
+    updateCombatHud();
+    renderInventory();
+  } else if (item.id === 'phone_item') {
+    openModal('phone');
+  }
+}
+
+let currentInvTab = 'all';
+function renderInventory() {
+  const grid = $('inv-grid');
+  grid.innerHTML = '';
+  const items = state.inventory.filter(i => currentInvTab === 'all' || i.type === currentInvTab);
+
+  for (let i = 0; i < 24; i++) {
+    const item = items[i];
+    const slot = document.createElement('div');
+    if (item) {
+      slot.className = 'inv-slot' + (state.equippedWeapon === item.id ? ' equipped' : '');
+      slot.innerHTML = `
+        <div class="item-icon">${item.icon}</div>
+        <div class="item-name">${item.name}</div>
+        ${item.count > 1 ? `<div class="item-count">${item.count}</div>` : ''}
+      `;
+      slot.onclick = () => useItem(item.id);
+    } else {
+      slot.className = 'inv-slot inv-empty';
+    }
+    grid.appendChild(slot);
+  }
+}
+
+function updateCombatHud() {
+  const hud = $('combat-hud');
+  if (state.equippedWeapon) {
+    const w = ITEMS[state.equippedWeapon];
+    $('combat-weapon').textContent = w ? w.name : '—';
+    hud.classList.add('active');
+  } else {
+    hud.classList.remove('active');
+  }
+}
+
+/* ================================================================
+   HUD
+   ================================================================ */
+function updateMoney() { $('money').textContent = state.money + ' ₽'; }
+function updateHP()    {
+  $('hp').textContent = Math.round(state.hp);
+  const bar = document.querySelector('#player-hp-bar > div');
+  if (bar) bar.style.width = Math.max(0, state.hp) + '%';
+}
+function updateJobHud(){ $('hud-job').textContent = state.job ? state.job.name : 'Безработный'; }
+
+/* ================================================================
+   ВНЕШНОСТЬ
+   ================================================================ */
+const EMOJIS = ['😀','😎','🤠','😺','👽','🤖','🐺','🐸','🦊','🐼','🦁','🐯'];
+const COLORS = ['#e65100','#1565c0','#2e7d32','#c62828','#6a1b9a','#00838f','#f9a825','#4e342e','#37474f','#ad1457'];
+
+function applyPlayerLook() {
+  const p = $('player');
+  p.querySelector('.player-emoji').textContent = state.emoji;
+  p.style.background = `radial-gradient(circle at 30% 30%, ${lighten(state.color,40)}, ${state.color})`;
+}
+
+function lighten(hex, amt) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, (num>>16) + amt);
+  const g = Math.min(255, ((num>>8)&0xff) + amt);
+  const b = Math.min(255, (num&0xff) + amt);
+  return '#' + ((r<<16)|(g<<8)|b).toString(16).padStart(6,'0');
+}
+
+function initCustomize() {
+  const eg = $('emoji-grid');
+  EMOJIS.forEach(e => {
+    const d = document.createElement('div');
+    d.className = 'emoji-opt' + (e === state.emoji ? ' selected' : '');
+    d.textContent = e;
+    d.onclick = () => {
+      state.emoji = e;
+      document.querySelectorAll('.emoji-opt').forEach(x => x.classList.remove('selected'));
+      d.classList.add('selected');
+      applyPlayerLook();
+      sendProfile();
+    };
+    eg.appendChild(d);
+  });
+
+  const cg = $('color-grid');
+  COLORS.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'color-opt' + (c === state.color ? ' selected' : '');
+    d.style.background = c;
+    d.onclick = () => {
+      state.color = c;
+      document.querySelectorAll('.color-opt').forEach(x => x.classList.remove('selected'));
+      d.classList.add('selected');
+      applyPlayerLook();
+      sendProfile();
+    };
+    cg.appendChild(d);
+  });
+}
+
+/* ================================================================
+   NPC
+   ================================================================ */
+const NPC_TEMPLATES = [
+  { name:'Прохожий',  emoji:'🧑', x:800,  y:500,  dialog:'Привет! Как дела в Новосибирске?' },
+  { name:'Бизнесмен', emoji:'👔', x:1500, y:900,  dialog:'Хочешь заработать? Загляни в раздел Работы.' },
+  { name:'Бабуля',    emoji:'👵', x:1900, y:1500, dialog:'Молодой человек, не подскажете который час?' },
+  { name:'Коп',       emoji:'👮', x:600,  y:1900, dialog:'Соблюдайте порядок, гражданин.' },
+  { name:'Гопник',    emoji:'🧢', x:1100, y:2200, dialog:'Эй, слышь, есть закурить?' },
+  { name:'Девушка',   emoji:'👩', x:2300, y:1300, dialog:'Красивый город, правда?' },
+  { name:'Бомж',      emoji:'🧔', x:500,  y:1300, dialog:'Подайте сколько не жалко...' },
+  { name:'Студент',   emoji:'🧑‍🎓', x:1700, y:400,  dialog:'Сессия — это боль...' },
+];
+
+function spawnNPCs() {
+  NPC_TEMPLATES.forEach((tpl, idx) => {
+    const npc = { id:'npc_'+idx, name:tpl.name, emoji:tpl.emoji, x:tpl.x, y:tpl.y, dead:false, dialog:tpl.dialog, hp:100 };
+    state.npcs.push(npc);
+    const el = document.createElement('div');
+    el.className = 'npc';
+    el.id = npc.id;
+    el.style.left = npc.x + 'px';
+    el.style.top  = npc.y + 'px';
+    el.textContent = npc.emoji;
+    el.innerHTML += `<div class="npc-name">${npc.name}</div>`;
+    $('world').appendChild(el);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onNPCClick(npc, el);
+    });
+  });
+}
+
+function onNPCClick(npc, el) {
+  if (npc.dead) { notify('NPC мёртв', true); return; }
+  if (state.equippedWeapon) {
+    const w = ITEMS[state.equippedWeapon];
+    createBullet(state.playerX, state.playerY, npc.x, npc.y);
+    npc.hp -= w.damage;
+    if (npc.hp <= 0) {
+      npc.dead = true;
+      el.classList.add('dead');
+      const reward = rand(50, 300);
+      state.money += reward;
+      updateMoney();
+      notify(`Убит ${npc.name}! +${reward} ₽`);
+    } else {
+      notify(`${npc.name}: -${w.damage} HP`);
+    }
+    return;
+  }
+  showNPCDialog(npc);
+}
+
+function createBullet(x1, y1, x2, y2) {
+  const b = document.createElement('div');
+  b.className = 'bullet';
+  b.style.left = x1 + 'px';
+  b.style.top  = y1 + 'px';
+  $('world').appendChild(b);
+  const start = performance.now();
+  const dur = 250;
+  function animate(t) {
+    const k = Math.min(1, (t - start) / dur);
+    b.style.left = (x1 + (x2 - x1) * k) + 'px';
+    b.style.top  = (y1 + (y2 - y1) * k) + 'px';
+    if (k < 1) requestAnimationFrame(animate);
+    else b.remove();
+  }
+  requestAnimationFrame(animate);
+}
+
+function showNPCDialog(npc) {
+  $('npc-dialog-name').textContent = npc.name;
+  $('npc-dialog-text').textContent = npc.dialog;
+  const actions = $('npc-dialog-actions');
+  actions.innerHTML = '';
+  const b1 = document.createElement('button');
+  b1.className = 'dlg-btn';
+  b1.textContent = '👋 Попрощаться';
+  b1.onclick = () => closeModal('npc-dialog');
+  actions.appendChild(b1);
+  openModal('npc-dialog');
+}
+
+/* ================================================================
+   РАБОТЫ
+   ================================================================ */
+const JOBS = [
+  { id:'courier', name:'Курьер',   pay:100, desc:'Доставляй посылки по городу' },
+  { id:'shop',    name:'Продавец', pay:150, desc:'Работай в магазине' },
+  { id:'taxi',    name:'Таксист',  pay:200, desc:'Развози пассажиров' },
+];
+
+function renderJobs() {
+  const list = $('jobs-list');
+  list.innerHTML = '';
+  JOBS.forEach(job => {
+    const card = document.createElement('div');
+    card.className = 'job-card' + (state.job && state.job.id === job.id ? ' active' : '');
+    card.innerHTML = `
+      <div class="job-title">${job.name}</div>
+      <div class="job-desc">${job.desc}</div>
+      <div class="job-pay">💰 ${job.pay} ₽ / смена</div>
+    `;
+    card.onclick = () => {
+      if (state.job && state.job.id === job.id) {
+        state.money += job.pay;
+        updateMoney();
+        notify(`Смена завершена! +${job.pay} ₽`);
+      } else {
+        state.job = job;
+        updateJobHud();
+        notify(`Устроились: ${job.name}`);
+        renderJobs();
+      }
+    };
+    list.appendChild(card);
+  });
+  if (state.job) {
+    const info = document.createElement('div');
+    info.style.cssText = 'margin-top:12px; padding:10px; background:#1a2a1a; border-radius:8px; font-size:12px; color:#8f8;';
+    info.textContent = `✅ ${state.job.name}. Нажмите карточку ещё раз для смены.`;
+    list.appendChild(info);
+  }
+}
+
+/* ================================================================
+   МАГАЗИН
+   ================================================================ */
+function renderShop() {
+  const list = $('shop-list');
+  list.innerHTML = '';
+  Object.values(ITEMS).forEach(item => {
+    if (item.price === 0) return;
+    const div = document.createElement('div');
+    div.className = 'shop-item';
+    div.innerHTML = `
+      <div class="si-icon">${item.icon}</div>
+      <div class="si-info">
+        <div class="si-name">${item.name}</div>
+        <div class="si-price">${item.price} ₽</div>
+      </div>
+      <button>Купить</button>
+    `;
+    div.querySelector('button').onclick = () => {
+      if (state.money < item.price) { notify('Недостаточно денег!', true); return; }
+      state.money -= item.price;
+      updateMoney();
+      addItem(item.id, 1);
+      notify(`Куплено: ${item.name}`);
+    };
+    list.appendChild(div);
+  });
+}
+
+/* ================================================================
+   ТЕЛЕФОН
+   ================================================================ */
+function openPhoneApp(app) {
+  $('phone-home').style.display = 'none';
+  $('phone-app-view').style.display = 'block';
+  const content = $('phone-app-content');
+  const title = $('phone-app-title');
+
+  if (app === 'vk') {
+    title.textContent = 'ВКонтакте';
+    renderVK(content);
+  } else if (app === 'wa') {
+    title.textContent = 'WhatsApp';
+    content.innerHTML = `
+      <div style="text-align:center; padding-top:60px;">
+        <div style="font-size:50px;">💬</div>
+        <div style="margin-top:14px; color:#25d366; font-weight:bold;">WhatsApp</div>
+        <div style="margin-top:8px; font-size:12px; color:#aaa;">Ваш номер: ${state.phone}</div>
+      </div>
+    `;
+  } else if (app === 'yt') {
+    title.textContent = 'YouTube';
+    content.innerHTML = `
+      <div style="background:#ff0000; padding:20px; text-align:center; border-radius:10px; margin-bottom:14px;">
+        <div style="font-size:50px;">▶</div>
+        <div style="font-weight:bold; margin-top:8px;">YouTube RP</div>
+      </div>
+      <div class="post-card">
+        <div class="post-author">Новосибирск Today</div>
+        <div class="post-text">Обзор города: лучшие места 🏙️</div>
+        <div class="post-actions"><span>▶ 12K</span></div>
+      </div>
+    `;
+  } else if (app === 'max') {
+    title.textContent = 'MAX';
+    content.innerHTML = `
+      <div style="text-align:center; padding-top:40px;">
+        <div style="font-size:50px;">М</div>
+        <div style="margin-top:14px; color:#8e44ad; font-weight:bold; font-size:18px;">MAX</div>
+        <div style="margin-top:8px; font-size:12px; color:#aaa;">ID: @${state.nick.toLowerCase()}</div>
+      </div>
+    `;
+  } else if (app === 'tel') {
+    title.textContent = 'Звонки';
+    content.innerHTML = `
+      <div style="text-align:center; padding-top:40px;">
+        <div style="font-size:50px;">📞</div>
+        <div style="margin-top:14px; color:#4caf50; font-weight:bold; font-size:16px;">Мой номер</div>
+        <div style="margin-top:10px; font-size:20px; color:#fff; font-weight:bold; letter-spacing:1px;">${state.phone}</div>
+      </div>
+    `;
+  } else if (app === 'info') {
+    title.textContent = 'Информация';
+    content.innerHTML = `
+      <div class="post-card">
+        <div class="post-author">📱 Телефон</div>
+        <div style="font-size:18px; font-weight:bold; margin:6px 0;">${state.phone}</div>
+      </div>
+      <div class="post-card">
+        <div class="post-author">👤 Ник</div>
+        <div style="font-size:16px; font-weight:bold; margin:6px 0;">${state.nick}</div>
+      </div>
+      <div class="post-card">
+        <div class="post-author">💰 Баланс</div>
+        <div style="font-size:16px; font-weight:bold; color:#4caf50; margin:6px 0;">${state.money} ₽</div>
+      </div>
+    `;
+  }
+}
+
+function renderVK(content) {
+  content.innerHTML = `
+    <div class="phone-input-row" style="margin-bottom:10px;">
+      <input id="vk-text" type="text" placeholder="Что нового?">
+    </div>
+    <label class="upload-label" for="vk-file">📷 Прикрепить фото</label>
+    <input type="file" id="vk-file" accept="image/png,image/jpeg">
+    <div id="vk-preview" style="margin:6px 0;"></div>
+    <button class="phone-btn" id="vk-post" style="width:100%; margin-bottom:14px;">Опубликовать</button>
+    <div id="vk-feed"></div>
+  `;
+  let attachedImg = null;
+  $('vk-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      attachedImg = ev.target.result;
+      $('vk-preview').innerHTML = `<img src="${attachedImg}" style="width:100%; max-height:150px; border-radius:8px; object-fit:cover;">`;
+    };
+    reader.readAsDataURL(file);
+  });
+  $('vk-post').addEventListener('click', () => {
+    const text = $('vk-text').value.trim();
+    if (!text && !attachedImg) { notify('Введите текст или фото', true); return; }
+    state.vkPosts.unshift({ author: state.nick, text: text || '(без текста)', img: attachedImg, likes: 0 });
+    attachedImg = null;
+    renderVK(content);
+    notify('Пост опубликован!');
+  });
+  const feed = $('vk-feed');
+  if (state.vkPosts.length === 0) {
+    feed.innerHTML = '<div style="text-align:center; color:#666; font-size:12px; padding:20px;">Пока нет постов.</div>';
+  } else {
+    state.vkPosts.forEach((post, i) => {
+      const card = document.createElement('div');
+      card.className = 'post-card';
+      card.innerHTML = `
+        <div class="post-author">👤 ${post.author}</div>
+        ${post.img ? `<img class="post-img" src="${post.img}">` : ''}
+        <div class="post-text">${post.text}</div>
+        <div class="post-actions"><span data-like="${i}">❤️ ${post.likes}</span></div>
+      `;
+      card.querySelector('[data-like]').onclick = () => { post.likes++; renderVK(content); };
+      feed.appendChild(card);
+    });
+  }
+}
+
+/* ================================================================
+   ЧАТ
+   ================================================================ */
+function addChatMessage(nick, text) {
+  const box = $('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  div.innerHTML = `<span class="chat-nick">${nick}:</span> ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+function addSystemChat(text) {
+  const box = $('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'chat-msg system';
+  div.innerHTML = `<span class="chat-nick">[Система]:</span> ${text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+$('chat-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const text = e.target.value.trim();
+    if (text) {
+      send({ type: 'chat', text });
+      addChatMessage(state.nick, text);
+      e.target.value = '';
+    }
+  }
+});
+
+/* ================================================================
+   ДВИЖЕНИЕ И КАМЕРА
+   ================================================================ */
+const WORLD_W = 3000, WORLD_H = 3000, PLAYER_SIZE = 44, SPEED = 4;
+let targetX = state.playerX, targetY = state.playerY;
+let camX = 0, camY = 0;
+
+const obstacles = [];
+document.querySelectorAll('.building').forEach(b => {
+  obstacles.push({
+    x: parseInt(b.style.left), y: parseInt(b.style.top),
+    w: parseInt(b.style.width), h: parseInt(b.style.height)
+  });
+});
+obstacles.push({ x:0, y:1200, w:3000, h:220 });
+
+function canStand(cx, cy) {
+  const l = cx - PLAYER_SIZE/2, r = cx + PLAYER_SIZE/2;
+  const t = cy - PLAYER_SIZE/2, b = cy + PLAYER_SIZE/2;
+  if (l < 0 || r > WORLD_W || t < 0 || b > WORLD_H) return false;
+  for (const o of obstacles) {
+    if (r > o.x && l < o.x + o.w && b > o.y && t < o.y + o.h) return false;
+  }
+  return true;
+}
+
+function updateCamera() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let dx = state.playerX - vw/2;
+  let dy = state.playerY - vh/2;
+  dx = clamp(dx, 0, WORLD_W - vw);
+  dy = clamp(dy, 0, WORLD_H - vh);
+  if (WORLD_W < vw) dx = (WORLD_W - vw)/2;
+  if (WORLD_H < vh) dy = (WORLD_H - vh)/2;
+  camX = dx; camY = dy;
+  $('world').style.transform = `translate(${-camX}px, ${-camY}px)`;
+}
+
+function updateHUD() {
+  $('pos').textContent = `${Math.round(state.playerX)}, ${Math.round(state.playerY)}`;
+  const miniSize = 180;
+  $('mini-player').style.left = (state.playerX / WORLD_W) * miniSize + 'px';
+  $('mini-player').style.top  = (state.playerY / WORLD_H) * miniSize + 'px';
+}
+
+let lastSentX = 0, lastSentY = 0;
+function movePlayer() {
+  const dx = targetX - state.playerX;
+  const dy = targetY - state.playerY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < SPEED) {
+    if (canStand(targetX, targetY)) {
+      state.playerX = targetX;
+      state.playerY = targetY;
+    }
+    targetX = state.playerX; targetY = state.playerY;
+    $('player').style.left = state.playerX + 'px';
+    $('player').style.top  = state.playerY + 'px';
+    return;
+  }
+  const sx = (dx/dist)*SPEED, sy = (dy/dist)*SPEED;
+  if (canStand(state.playerX + sx, state.playerY)) state.playerX += sx;
+  else targetX = state.playerX;
+  if (canStand(state.playerX, state.playerY + sy)) state.playerY += sy;
+  else targetY = state.playerY;
+  $('player').style.left = state.playerX + 'px';
+  $('player').style.top  = state.playerY + 'px';
+
+  // Отправляем позицию на сервер (если сдвинулись достаточно)
+  if (Math.hypot(state.playerX - lastSentX, state.playerY - lastSentY) > 3) {
+    lastSentX = state.playerX;
+    lastSentY = state.playerY;
+    send({ type: 'move', x: state.playerX, y: state.playerY });
+  }
+}
+
+let lastT = 0;
+function gameLoop(t) {
+  if (!lastT) lastT = t;
+  const dt = Math.min((t - lastT)/16.67, 3);
+  lastT = t;
+  const steps = Math.max(1, Math.round(dt));
+  for (let i = 0; i < steps; i++) movePlayer();
+  updateCamera();
+  updateHUD();
+  requestAnimationFrame(gameLoop);
+}
+
+/* ================================================================
+   КЛИКИ ПО КАРТЕ
+   ================================================================ */
+$('game').addEventListener('click', (e) => {
+  if (e.target.closest('.modal') || e.target.closest('#hud') ||
+      e.target.closest('#action-bar') || e.target.closest('#minimap') ||
+      e.target.closest('.npc') || e.target.closest('.player-remote') ||
+      e.target.closest('#chat-panel')) return;
+
+  const wx = e.clientX + camX;
+  const wy = e.clientY + camY;
+
+  targetX = clamp(wx, PLAYER_SIZE/2, WORLD_W - PLAYER_SIZE/2);
+  targetY = clamp(wy, PLAYER_SIZE/2, WORLD_H - PLAYER_SIZE/2);
+
+  if (!canStand(targetX, targetY)) {
+    let found = false;
+    for (let r = 10; r <= 400 && !found; r += 10) {
+      for (let a = 0; a < Math.PI*2; a += Math.PI/8) {
+        const tx = targetX + Math.cos(a)*r;
+        const ty = targetY + Math.sin(a)*r;
+        if (canStand(tx, ty)) { targetX = tx; targetY = ty; found = true; break; }
+      }
+    }
+    if (!found) { targetX = state.playerX; targetY = state.playerY; }
+  }
+
+  const marker = document.createElement('div');
+  marker.className = 'click-marker';
+  marker.style.left = (targetX - camX) + 'px';
+  marker.style.top  = (targetY - camY) + 'px';
+  $('game').appendChild(marker);
+  setTimeout(()=> marker.remove(), 700);
+});
+
+/* ================================================================
+   КНОПКИ И МОДАЛКИ
+   ================================================================ */
+$('btn-phone').onclick     = () => openModal('phone');
+$('btn-inventory').onclick = () => { renderInventory(); openModal('inventory'); };
+$('btn-jobs').onclick      = () => { renderJobs(); openModal('jobs'); };
+$('btn-shop').onclick      = () => { renderShop(); openModal('shop'); };
+$('btn-custom').onclick    = () => openModal('customize');
+$('btn-nick').onclick      = () => {
+  $('nick-input').value = state.nick;
+  openModal('nick-modal');
+};
+
+$('nick-save').onclick = () => {
+  const v = $('nick-input').value.trim();
+  if (v.length < 2 || v.length > 16) { notify('Ник 2–16 символов', true); return; }
+  state.nick = v;
+  $('player-nick').textContent = v;
+  $('hud-nick').textContent = v;
+  sendProfile();
+  closeModal('nick-modal');
+  notify('Ник изменён: ' + v);
+};
+
+document.querySelectorAll('.inv-tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.inv-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentInvTab = tab.dataset.tab;
+    renderInventory();
+  };
+});
+
+document.querySelectorAll('.phone-app').forEach(app => {
+  app.onclick = () => openPhoneApp(app.dataset.app);
+});
+$('phone-back').onclick = () => {
+  $('phone-app-view').style.display = 'none';
+  $('phone-home').style.display = 'grid';
+};
+
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', (e) => {
+    if (e.target === m) m.classList.remove('open');
+  });
+});
+
+/* ================================================================
+   СТАРТ
+   ================================================================ */
+initPlayer();
+initCustomize();
+spawnNPCs();
+updateCamera();
+updateHUD();
+connectWS();
+requestAnimationFrame(gameLoop);
+
+window.addEventListener('resize', updateCamera);
+</script>
+
+</body>
+</html>
